@@ -34,7 +34,10 @@ IS_USE_CELERY = os.getenv("ENABLE_CELERY", "False").lower() == "true"
 # celery
 CELERY_IMPORTS = ()
 CELERY_TIMEZONE = TIME_ZONE  # celery 时区问题
-CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "amqp://admin:password@rabbitmq.lite/")
+# 默认留空：实际部署形态（compose 栈）通过 CELERY_BROKER_URL 注入 Redis（db3），
+# 部署栈中并无 RabbitMQ 组件。留空可让漏配时在启动阶段明确报错，而不是尝试连接
+# 不存在的 rabbitmq.lite（见 issue #4201）。
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "")
 
 if IS_USE_CELERY:
     INSTALLED_APPS = locals().get("INSTALLED_APPS", [])
