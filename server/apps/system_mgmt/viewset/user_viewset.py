@@ -680,17 +680,22 @@ class UserViewSet(ViewSetUtils):
         except ProfileInputError as error:
             return _profile_error_response(loader, error)
 
+        # 缺省字段兜底：与 import_users 的默认值保持一致，避免缺键时直接 KeyError 变成 500。
+        display_name = kwargs.get("lastName") or kwargs["username"]
+        locale = kwargs.get("locale") or "zh-Hans"
+        timezone = kwargs.get("timezone") or "Asia/Shanghai"
+
         try:
             with transaction.atomic():
                 user = User.objects.create(
                     user_id=str(uuid.uuid4()),
                     username=kwargs["username"],
-                    display_name=kwargs["lastName"],
+                    display_name=display_name,
                     email=kwargs["email"],
                     phone=kwargs.get("phone"),
                     disabled=False,
-                    locale=kwargs["locale"],
-                    timezone=kwargs["timezone"],
+                    locale=locale,
+                    timezone=timezone,
                     group_list=groups,
                     role_list=roles,
                     temporary_pwd=temporary_pwd,
@@ -714,7 +719,7 @@ class UserViewSet(ViewSetUtils):
                     request,
                     "create",
                     "system-manager",
-                    f"新增用户: {kwargs['username']} ({kwargs['lastName']})",
+                    f"新增用户: {kwargs['username']} ({display_name})",
                     target_type="user",
                     target_id=user.id,
                     target_name=kwargs["username"],

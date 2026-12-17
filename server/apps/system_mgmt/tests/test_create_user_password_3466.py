@@ -128,3 +128,32 @@ def test_create_local_user_without_enabled_initial_password_keeps_unusable_passw
     user = User.objects.get(username="no-initial-password-user")
     assert not is_password_usable(user.password)
     assert user.temporary_pwd is False
+
+
+@pytest.mark.django_db
+def test_create_user_without_optional_fields_returns_success():
+    """POC P1-5：缺少 lastName/locale/timezone 时不应 500，应按默认值创建成功。"""
+    username = "poc_p15_user"
+    role = Role.objects.create(name="operator-poc", app="")
+    group = Group.objects.create(name="group-poc")
+    factory = APIRequestFactory()
+    view = UserViewSet.as_view({"post": "create_user"})
+    request = factory.post(
+        "/system_mgmt/api/user/create_user/",
+        {
+            "username": username,
+            "email": f"{username}@example.com",
+            "groups": [group.id],
+            "roles": [role.id],
+        },
+        format="json",
+    )
+    force_authenticate(request, user=_admin_user())
+    response = view(request)
+
+    assert response.status_code == 200
+    assert json.loads(response.content)["result"] is True
+    user = User.objects.get(username=username)
+    assert user.display_name == username
+    assert user.locale == "zh-Hans"
+    assert user.timezone == "Asia/Shanghai"
