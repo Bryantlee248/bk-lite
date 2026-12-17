@@ -33,7 +33,7 @@ cd bk-lite
 git checkout fix/poc-defects-and-bugs
 
 # 构建 server / web 镜像（标签与上游版本保持一致，便于替换）
-docker build -f server/Dockerfile -t <registry>/bk-lite-server:<tag> server/
+docker build -f server/support-files/release/Dockerfile -t <registry>/bk-lite-server:<tag> server/
 docker build -f web/Dockerfile -t <registry>/bk-lite-web:<tag> web/
 ```
 
