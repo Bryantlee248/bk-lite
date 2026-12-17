@@ -1,0 +1,77 @@
+# POC 缺陷修复清单
+
+基于 POC 回归验证阶段（`统一智能运维平台建设方案/03_概念验证/`）记录的缺陷，本分支按
+「可复现 bug + 上游 bug issue」口径修复，每项修复独立提交并附回归测试。
+
+## 修复总览
+
+| 编号 | 缺陷 | 现象 | 根因 | 修复 | 提交 |
+|------|------|------|------|------|------|
+| P2-3 | CMDB 审计镜像 outcome 恒为空 | `ChangeRecordMirrorOutbox` 落库后操作日志 `outcome` 为空串，审计记录无法区分成功/失败 | `_build_mirror_payload()` 未返回 `outcome` 键，下游 `_operation_log_from_payload` 读取 `item.get("outcome") or ""` 后归一化为空串 | 镜像路径只承载已完成的管理类变更，显式写入 `outcome="success"` | `bd4e7df15` |
+| P1-5 | 创建用户缺省字段导致 500 | `POST /api/system_mgmt/user/create/` 只传 username/email/groups/roles 时返回 500 | `create_user` 直接下标取 `kwargs["lastName"]` / `kwargs["locale"]` / `kwargs["timezone"]`，缺键即 `KeyError` | 三字段改为 `kwargs.get()` 并给默认值（与 `import_users` 一致：`lastName` 回落 username、`locale=zh-Hans`、`timezone=Asia/Shanghai`） | `394dc72d4` |
+| P1-8 | 登录 domain 不匹配无排障线索 | 同名但 domain 不同的账号被判为不存在，服务端无日志，排查困难 | 登录固定按 `domain='domain.com'` 查询，查不到直接返回通用提示 | 查不到用户时探测同名不同 domain 账号并记录 WARNING 日志；客户端提示保持通用，不暴露账号是否存在 | `9a7add214` |
+| #4201 | Celery 默认 broker 指向不存在的 rabbitmq.lite | 漏配 `CELERY_BROKER_URL` 时静默尝试连接 `amqp://admin:password@rabbitmq.lite/`，任务投递超时难定位 | 默认值硬编码了 rabbitmq 地址，而实际部署栈（docker compose）使用 Redis | 默认值改为空串，漏配在启动阶段明确失败 | `3b6bc5e4d` |
+| #7493 | 阈值告警自动恢复事件沿用触发值 | `process_matched_count` 告警触发后回落恢复，恢复事件 `MonitorEvent.value` 仍是触发值（如触发 9、恢复 8 却记 9） | `scanner._process_threshold_alerts` 已取得本轮正常样本 `info_events` 但未传入 `recover_threshold_alerts()`；`record_lifecycle_events` 写事件时 `value` 固定取 `alert.value` | 见下 | `a1b541f0a` |
+
+## 各修复说明
+
+### #7493 阈值告警自动恢复事件记录当轮实际值
+
+- `recover_threshold_alerts(info_events=None)` 接收本轮正常样本。
+- 新增 `_recovery_values_by_alert_id()`：按完整 `metric_instance_id` 把当轮样本值关联到待恢复告警
+  （同轮多实例各取各的值；`value=0` 不丢弃；无样本的告警回退到告警原值）。
+- `record_lifecycle_events(..., values_by_alert_id=None)` 支持按告警覆盖事件值；
+  `MonitorAlert.value`（最高告警值）与 `MonitorAlert.content`（告警标题）保持触发历史不变。
+
+验收对应：
+
+- [x] `MonitorEvent.value` 与事件页记录恢复时实际计数值
+- [x] 恢复样本为 0 时保留 0
+- [x] 同轮恢复多个指标实例时各自记录当轮值
+- [x] 告警标题与最高告警值保留触发历史
+
+新增回归测试（`server/apps/monitor/tests/test_policy_scan_alert_detector.py`）：
+
+- `test_recovered_event_uses_current_info_sample_value`
+- `test_recovered_event_keeps_zero_sample_value`
+- `test_recovered_events_use_each_metric_instance_value`
+- `test_recovered_event_falls_back_to_alert_value_without_info_sample`
+
+## 原判定不成立项（未改代码）
+
+| 编号 | 原判定 | 复核结论 |
+|------|--------|----------|
+| P2-13 | `content_hash` 全空是缺陷 | 上游 `apps/cmdb/tests/test_instance_audit_log_write.py` 断言真实变更记录 `content_hash` 为空、仅核实记录有值，属设计语义（核实记录去重标识），非缺陷 |
+| P2-15 | ShowField 为空导致实例创建不可用 | 正确 payload 为 `{"model_id": ..., "instance_info": {...}}`，空 ShowField 仍返回 200，非缺陷 |
+| P2-14 | RBAC 无 API | API 存在，参数为 `group_ids` + `role_id`，原判定为参数名误判 |
+| P2-6 | NATS 无容量上限 | 实际三层上限（`max_bytes` / `max_age` / `max_file_store`），仅 DLQ 流 `max_bytes=-1`，已补齐 |
+
+## 上游 issue 处理状态
+
+| Issue | 标题 | 状态 | 说明 |
+|-------|------|------|------|
+| #4201 | Celery broker 默认地址 | 已修复 | 见 `3b6bc5e4d` |
+| #7493 | 阈值告警自动恢复事件沿用触发值 | 已修复 | 见 `a1b541f0a` |
+| #7422 | 指标视图取消筛选未恢复全量 | 上游已修复 | 上游提交 `66875cdb5` 已修复，无需重复 |
+| #7424 | OceanBase 多节点缺节点标签 | 已核实已修复 | `agents/stargazer/common/monitor_plugins/oceanbase/api.py` 的 `extra_dims()` 已带 `svr_ip` / `svr_port` |
+| #7427 | 登录固定有效期不续期 | 已核实已修复 | 上游提交 `50e5fbcf3` 已落地控制台空闲超时 + `/core/api/login_session_heartbeat/` 心跳续期 |
+| #7428 | NATS 客户端 EOF 空读阻塞事件循环 | 已核实已修复 | `nats-py` 2.12.0 起 `_read_loop` 改为无条件 `at_eof()` 检查，当前依赖 `nats-py==2.10.0` 需升级 |
+| #7426 | 删除自动发现实例后被重新创建 | 需复现 | 未在源码中定位到根因，待 POC 环境复测 |
+| #7425 | Hardware Server asset.ip 历史补全 | 需数据验证 | 历史迁移路径需带真实 IPMI 配置数据验证 |
+| #7423 | 平台基础信息注册及同模块数据权限 | 需复测 | 属权限模型改造，范围较大 |
+| #7421 | 自定义菜单边界性缺陷 | 需产品定义 | 涉及菜单权限模型与默认落地页降级，超出「可复现 bug」口径 |
+| #7316 | Sidecar 并发请求耗尽 PG 连接 | 需压测 | 属连接池/并发优化 |
+| #7494 | 作业执行记录按入口返回 | 需产品定义 | 属交互体验/前端路由设计 |
+
+## 验证方式
+
+- 本地单测（SQLite + 假 MinIO，脚本 `tools/run_server_tests.sh`）：
+  - `apps/cmdb/tests/test_change_record_mirror_service.py`（含新增 2 用例）
+  - `apps/system_mgmt/tests/test_create_user_password_3466.py`（含新增 1 用例）
+  - `apps/monitor/tests/test_policy_scan_alert_detector.py`（含新增 4 用例）
+  - 相关回归：`test_alert_lifecycle_events.py`、`test_policy_multi_scan.py`、`test_policy_scan_scanner.py`、`test_login_idle_session_*.py`
+- 结果：93 passed。
+
+## 部署说明
+
+见仓库根目录 `docs/fixes/DEPLOY.md`。
