@@ -10,6 +10,15 @@ from .common import _build_jwt_payload, _get_pwd_policy_settings, _verify_token
 def login(username, password):
     user = User.objects.filter(username=username, domain="domain.com").first()
     if not user:
+        # 登录查询固定按 domain='domain.com' 过滤；domain 不同的同名账号会被判为不存在。
+        # 记录一条服务端告警日志便于排障，客户端提示保持通用（避免暴露账号是否存在）。
+        same_name = User.objects.filter(username=username).exclude(domain="domain.com").first()
+        if same_name is not None:
+            logger.warning(
+                "login rejected: username=%s exists with domain=%r (login only accepts domain='domain.com')",
+                username,
+                same_name.domain,
+            )
         return {"result": False, "message": "Username or password is incorrect"}
 
     # 初始化语言加载器，使用用户的locale
