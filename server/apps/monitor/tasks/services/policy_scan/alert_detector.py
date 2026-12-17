@@ -459,6 +459,28 @@ class AlertDetector:
             return alert.metric_instance_id
         return str((alert.monitor_instance_id,))
 
+    def _recovery_values_by_alert_id(self, alerts_to_recover, info_events):
+        """按完整 metric_instance_id 把本轮正常样本值关联到待恢复告警。
+
+        恢复事件应记录恢复时刻的实际计数值，而不是告警的触发值；同轮多个实例
+        各自取自己的样本值。样本缺失时返回空字典，调用方回退到告警原值。
+        """
+        if not info_events:
+            return {}
+        info_by_metric_instance_id = {}
+        for event in info_events:
+            metric_instance_id = event.get("metric_instance_id")
+            if metric_instance_id:
+                info_by_metric_instance_id[metric_instance_id] = event.get("value")
+        if not info_by_metric_instance_id:
+            return {}
+        values_by_alert_id = {}
+        for alert in alerts_to_recover:
+            alert_metric_instance_id = self._get_alert_metric_instance_id(alert)
+            if alert_metric_instance_id in info_by_metric_instance_id:
+                values_by_alert_id[alert.id] = info_by_metric_instance_id[alert_metric_instance_id]
+        return values_by_alert_id
+
     def _clear_info_count(self, alert_ids):
         if not alert_ids:
             return
@@ -469,7 +491,7 @@ class AlertDetector:
             return
         MonitorAlert.objects.filter(id__in=list(alert_ids)).update(info_event_count=F("info_event_count") + 1)
 
-    def recover_threshold_alerts(self):
+    def recover_threshold_alerts(self, info_events=None):
         if self.policy.recovery_condition <= 0:
             return []
 
@@ -511,6 +533,7 @@ class AlertDetector:
                 event_time=end_time,
                 operator="system",
                 reason="auto_recovered",
+                values_by_alert_id=self._recovery_values_by_alert_id(alerts_to_recover, info_events),
             )
             notifier.enqueue_alert_center_deliveries(
                 alerts_to_recover,

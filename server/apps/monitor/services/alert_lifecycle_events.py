@@ -4,8 +4,12 @@ from apps.monitor.constants.database import DatabaseConstants
 from apps.monitor.models import MonitorEvent
 
 
-def record_lifecycle_events(alerts, action, *, event_time, operator="", reason=""):
-    """为告警状态转换写入幂等生命周期 Event，已存在的动作不会再写。"""
+def record_lifecycle_events(alerts, action, *, event_time, operator="", reason="", values_by_alert_id=None):
+    """为告警状态转换写入幂等生命周期 Event，已存在的动作不会再写。
+
+    ``values_by_alert_id`` 可选，按告警 ID 覆盖事件值；自动恢复场景下传入本轮
+    正常样本值，避免恢复事件沿用告警的触发值（MonitorAlert.value 保留触发历史）。
+    """
     if not alerts:
         return []
 
@@ -17,6 +21,11 @@ def record_lifecycle_events(alerts, action, *, event_time, operator="", reason="
     for alert in alerts:
         if alert.id in existing_alert_ids:
             continue
+        value = alert.value
+        if values_by_alert_id and alert.id in values_by_alert_id:
+            override = values_by_alert_id[alert.id]
+            if override is not None:
+                value = override
         create_events.append(
             MonitorEvent(
                 id=uuid.uuid4().hex,
@@ -25,7 +34,7 @@ def record_lifecycle_events(alerts, action, *, event_time, operator="", reason="
                 monitor_instance_id=alert.monitor_instance_id,
                 metric_instance_id=alert.metric_instance_id or "",
                 dimensions=alert.dimensions or {},
-                value=alert.value,
+                value=value,
                 level=alert.level or "info",
                 action=action,
                 content=_lifecycle_content(alert, action, operator=operator, reason=reason),
