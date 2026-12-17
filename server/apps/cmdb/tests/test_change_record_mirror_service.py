@@ -129,3 +129,34 @@ def test_caller_rollback_removes_change_record_and_outbox():
 
     assert not ChangeRecord.objects.filter(inst_id=8).exists()
     assert ChangeRecordMirrorOutbox.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_mirror_payload_marks_outcome_success():
+    """镜像路径只承载已完成的管理类变更，审计日志 outcome 不应留空。"""
+    payload = cr._build_mirror_payload(
+        inst_id=1,
+        model_id="host",
+        _type=UPDATE_INST,
+        operator="alice",
+        scenario=ORDINARY_ATTRIBUTE_CHANGE,
+        message="修改主机",
+        model_object="主机",
+    )
+    assert payload["outcome"] == "success"
+
+
+@pytest.mark.django_db
+@patch("apps.cmdb.services.change_record_mirror.dispatch_change_record_mirror")
+@patch("apps.cmdb.services.change_record_mirror.SystemMgmt")
+def test_mirrored_operation_log_carries_outcome(mock_sm, _mock_dispatch):
+    """镜像 payload 经 consume 落库后，save_operation_logs 收到的 outcome 为 success。"""
+    mock_sm.return_value.save_operation_logs.return_value = {"result": True}
+    edit = _edit_model_name()
+    cr.create_change_record(**edit)
+    [outbox] = list(ChangeRecordMirrorOutbox.objects.all())
+
+    assert ChangeRecordMirrorService.consume(outbox.event_id, owner_token="worker-1") is True
+
+    kw = mock_sm.return_value.save_operation_logs.call_args.kwargs["logs"][0]
+    assert kw["outcome"] == "success"

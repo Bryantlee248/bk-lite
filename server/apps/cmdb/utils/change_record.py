@@ -81,6 +81,9 @@ def _build_mirror_payload(*, inst_id, model_id, _type, operator, scenario, messa
         "summary": message or f"{_type}: {model_object or model_id}",
         "target_type": model_object or model_id,
         "target_id": str(inst_id),
+        # 镜像路径只承载已完成的管理类变更，写入操作日志时显式标记成功。
+        # 缺省时下游 normalize_outcome 落库为空串，导致 cmdb 审计记录 outcome 全空。
+        "outcome": "success",
         "detail": {
             "before_data": before_data or {},
             "after_data": after_data or {},
