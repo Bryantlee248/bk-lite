@@ -76,3 +76,9 @@
 ## 部署说明
 
 见仓库根目录 `docs/fixes/DEPLOY.md`。
+
+## 知识库同步（Obsidian）
+
+- 项目总览与 SSoT 规则：`docs/fixes/GITHUB-PROJECT.md`（本仓库为唯一权威源）。
+- Obsidian 镜像：`10_Project/统一智能运维平台建设方案/03_概念验证/BK-Lite-POC-GitHub仓库文档.md`（只作引用层，冲突以仓库为准）。
+- 验证证据与用例矩阵仍以 Obsidian `03_概念验证/` 为准，不在本 README 复制。
