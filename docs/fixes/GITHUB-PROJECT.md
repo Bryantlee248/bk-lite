@@ -20,10 +20,10 @@ tags: [GitHub, BK-Lite, POC, 缺陷修复]
 |---|---|
 | 仓库 | https://github.com/Bryantlee248/bk-lite （fork 自 `TencentBlueKing/bk-lite`） |
 | 默认分支 | `master`（= 上游 `57a19386a`，未改动） |
-| 工作分支 | `fix/poc-defects-and-bugs`，HEAD `65aa8932c`，已推送 `myfork` |
+| 工作分支 | `fix/poc-defects-and-bugs`，HEAD `d565caba2`，已推送 `myfork` |
 | 本地克隆 | `D:/Pi/bk-lite`（`origin`=上游，`myfork`=fork） |
-| 相对上游提交 | 9 个（5 项修复 + 文档 + 测试脚本） |
-| 改动文件 | 15 个，+511/−14，无数据库迁移 |
+| 相对上游提交 | 10 个（6 项修复 + 文档 + 测试脚本 + 本文档） |
+| 改动文件 | 16 个，+624/−14，无数据库迁移 |
 | 文档落点 | `docs/fixes/README.md`（缺陷清单与判定）、`docs/fixes/DEPLOY.md`（部署运维）、本文 |
 
 ## 二、项目概述
