@@ -82,3 +82,4 @@
 - 项目总览与 SSoT 规则：`docs/fixes/GITHUB-PROJECT.md`（本仓库为唯一权威源）。
 - Obsidian 镜像：`10_Project/统一智能运维平台建设方案/03_概念验证/BK-Lite-POC-GitHub仓库文档.md`（只作引用层，冲突以仓库为准）。
 - 验证证据与用例矩阵仍以 Obsidian `03_概念验证/` 为准，不在本 README 复制。
+- 相关 Obsidian 笔记：`00_项目导航与AI阅读指南`、`POC状态与证据索引`、`POC阶段验收与剩余验证矩阵-2026-12-11`、`POC有条件收口结论-2026-12-14`。
