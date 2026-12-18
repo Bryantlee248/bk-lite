@@ -12,6 +12,7 @@
 | P1-8 | 登录 domain 不匹配无排障线索 | 同名但 domain 不同的账号被判为不存在，服务端无日志，排查困难 | 登录固定按 `domain='domain.com'` 查询，查不到直接返回通用提示 | 查不到用户时探测同名不同 domain 账号并记录 WARNING 日志；客户端提示保持通用，不暴露账号是否存在 | `9a7add214` |
 | #4201 | Celery 默认 broker 指向不存在的 rabbitmq.lite | 漏配 `CELERY_BROKER_URL` 时静默尝试连接 `amqp://admin:password@rabbitmq.lite/`，任务投递超时难定位 | 默认值硬编码了 rabbitmq 地址，而实际部署栈（docker compose）使用 Redis | 默认值改为空串，漏配在启动阶段明确失败 | `3b6bc5e4d` |
 | #7493 | 阈值告警自动恢复事件沿用触发值 | `process_matched_count` 告警触发后回落恢复，恢复事件 `MonitorEvent.value` 仍是触发值（如触发 9、恢复 8 却记 9） | `scanner._process_threshold_alerts` 已取得本轮正常样本 `info_events` 但未传入 `recover_threshold_alerts()`；`record_lifecycle_events` 写事件时 `value` 固定取 `alert.value` | 见下 | `a1b541f0a` |
+| P1-6 | `start_pilot` 空 workflow 500 | 新建 bot 默认 `web_json={}`，`start_pilot` 调 `create_celery_task` 时直接 `work_data["nodes"]` → `KeyError('nodes')` | `create_celery_task` 对 `work_data` 直接下标取 `nodes`，未处理空 dict/None | 改为 `(work_data or {}).get("nodes") or []` 并过滤非 dict 节点 | 见本分支提交 |
 | #7428 | Stargazer 采集中断、CPU 满核 | 健康检查与 SCP/VMware/OceanStor 采集接口持续超时，主线程占满一个 CPU 核，但容器显示运行正常 | `nats-py` 2.10.0 的 `Client._read_loop` 仅在 `is_connected` 为真时才检查 `at_eof()`；CONNECTING 状态下检查被跳过，`read()` 立即返回空 bytes 形成不让出事件循环的忙等 | 依赖升级为 `nats-py==2.12.0`（无条件检查 `at_eof()`），同步更新 `uv.lock` | `00b82ad94` |
 
 ## 各修复说明
