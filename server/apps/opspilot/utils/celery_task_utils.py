@@ -38,7 +38,7 @@ def create_celery_task(bot_id, work_data):
     # Phase 1: Collect all task data and crontab configs
     task_data_list = []  # [(task_name, crontab_dict, task_kwargs), ...]
 
-    celery_nodes = [i for i in work_data["nodes"] if i.get("type") == "celery"]
+    celery_nodes = [i for i in (work_data or {}).get("nodes") or [] if isinstance(i, dict) and i.get("type") == "celery"]
     for node in celery_nodes:
         node_id = node["id"]
         raw_config = node["data"]["config"]
