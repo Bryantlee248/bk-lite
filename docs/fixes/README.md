@@ -13,6 +13,9 @@
 | #4201 | Celery 默认 broker 指向不存在的 rabbitmq.lite | 漏配 `CELERY_BROKER_URL` 时静默尝试连接 `amqp://admin:password@rabbitmq.lite/`，任务投递超时难定位 | 默认值硬编码了 rabbitmq 地址，而实际部署栈（docker compose）使用 Redis | 默认值改为空串，漏配在启动阶段明确失败 | `3b6bc5e4d` |
 | #7493 | 阈值告警自动恢复事件沿用触发值 | `process_matched_count` 告警触发后回落恢复，恢复事件 `MonitorEvent.value` 仍是触发值（如触发 9、恢复 8 却记 9） | `scanner._process_threshold_alerts` 已取得本轮正常样本 `info_events` 但未传入 `recover_threshold_alerts()`；`record_lifecycle_events` 写事件时 `value` 固定取 `alert.value` | 见下 | `a1b541f0a` |
 | P1-6 | `start_pilot` 空 workflow 500 | 新建 bot 默认 `web_json={}`，`start_pilot` 调 `create_celery_task` 时直接 `work_data["nodes"]` → `KeyError('nodes')` | `create_celery_task` 对 `work_data` 直接下标取 `nodes`，未处理空 dict/None | 改为 `(work_data or {}).get("nodes") or []` 并过滤非 dict 节点 | 见本分支提交 |
+| P2-11 | CMDB 操作 last_error 笼统包装 | 必填校验失败被记为「CMDB 图操作失败」，误导排障 | `_safe_error` 固定返回类名 + 固定文案，丢弃原始异常消息 | 透传原始异常消息（保留类名），敏感词脱敏为 `[REDACTED]`，超 500 字符截断；补 4 条回归测试 | `cfbc883d6` |
+| P2-17 | 密码哈希长度不统一（78 vs 88） | 手动 `PBKDF2PasswordHasher().encode()` 与 `make_password()` 产物长度不同 | 缺陷记录称手动产物「无法通过校验」，实测两者均可校验，差异只在盐长度；真实风险是绕过统一入口 | 新增约定文档 `PASSWORD-HASH-CONVENTION-20261221.md` + 3 条回归测试（含静态禁令）；全部入口统一用 `make_password` | `2fbff3f51` |
+| P2-9 | 备份清单记录不存在的 `cmdb_alert` | 备份集 counts 记录 `cmdb_alert|16`，源库无此表 | 清单生成逻辑不准确（疑似硬编码/中间态表名） | 新增 `tools/backup_manifest.sh`，按 information_schema 实际表名逐表计数，去除假记录；补 2 条回归测试 | `dcf7bb5af` |
 | #7428 | Stargazer 采集中断、CPU 满核 | 健康检查与 SCP/VMware/OceanStor 采集接口持续超时，主线程占满一个 CPU 核，但容器显示运行正常 | `nats-py` 2.10.0 的 `Client._read_loop` 仅在 `is_connected` 为真时才检查 `at_eof()`；CONNECTING 状态下检查被跳过，`read()` 立即返回空 bytes 形成不让出事件循环的忙等 | 依赖升级为 `nats-py==2.12.0`（无条件检查 `at_eof()`），同步更新 `uv.lock` | `00b82ad94` |
 
 ## 各修复说明
