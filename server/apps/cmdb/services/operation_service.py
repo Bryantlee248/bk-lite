@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
@@ -36,8 +37,26 @@ class OperationService:
         ).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()
 
+    SAFE_ERROR_MAX_LENGTH = 500
+    SAFE_ERROR_SENSITIVE_PATTERN = re.compile(
+        r"\b(?:secret|password|passwd|token|credential|api[_-]?key|authorization)\b"
+        r"(?:\s*[:=]\s*\S+|\s+\S+)?",
+        re.IGNORECASE,
+    )
+
     @staticmethod
     def _safe_error(exc: Exception) -> str:
+        """返回类名 + 原始异常消息，用于排障；敏感值脱敏、超长截断。
+
+        P2-11：此前固定返回「CMDB 图操作失败」，必填校验等业务异常的真实原因被掩盖。
+        """
+        message = str(exc).strip()
+        if message:
+            message = OperationService.SAFE_ERROR_SENSITIVE_PATTERN.sub("[REDACTED]", message)
+            message = " ".join(message.split())
+            if len(message) > OperationService.SAFE_ERROR_MAX_LENGTH:
+                message = message[: OperationService.SAFE_ERROR_MAX_LENGTH] + "...(truncated)"
+            return f"{exc.__class__.__name__}: {message}"
         return f"{exc.__class__.__name__}: CMDB 图操作失败"
 
     @classmethod

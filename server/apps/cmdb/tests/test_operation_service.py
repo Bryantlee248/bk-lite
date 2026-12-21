@@ -242,3 +242,34 @@ def test_pending_recovery_checks_graph_fact_before_committing():
     assert recovered == {"_id": 9, "model_id": "host", "inst_name": "host-1"}
     assert started.operation.status == CmdbOperationStatus.GRAPH_COMMITTED
     assert CmdbOperationOutbox.objects.filter(operation=started.operation, event_type="auto_relation").exists()
+
+
+def test_safe_error_keeps_original_message_for_validation_failure():
+    """P2-11：必填校验等业务异常的真实原因必须写入 last_error，不能被笼统包装掩盖。"""
+    from apps.core.exceptions.base_app_exception import BaseAppException
+
+    message = OperationService._safe_error(BaseAppException("内网IP is empty; 实例名 is empty"))
+    assert message.startswith("BaseAppException: ")
+    assert "内网IP is empty" in message
+    assert "CMDB 图操作失败" not in message
+
+
+def test_safe_error_redacts_sensitive_tokens():
+    """P2-11：异常消息中的密码、令牌等敏感值必须脱敏。"""
+    message = OperationService._safe_error(RuntimeError("connect failed password=TopSecret123 token: abc.def"))
+    assert "TopSecret123" not in message
+    assert "abc.def" not in message
+    assert "password" not in message.lower()
+    assert "RuntimeError" in message
+
+
+def test_safe_error_truncates_long_message():
+    """P2-11：超长异常消息需截断，避免 last_error 字段被撑爆。"""
+    message = OperationService._safe_error(RuntimeError("x" * 2000))
+    assert len(message) <= OperationService.SAFE_ERROR_MAX_LENGTH + len("RuntimeError: ") + 20
+    assert message.endswith("...(truncated)")
+
+
+def test_safe_error_falls_back_when_message_empty():
+    """P2-11：无消息异常保留原有兜底文案。"""
+    assert OperationService._safe_error(RuntimeError()) == "RuntimeError: CMDB 图操作失败"
