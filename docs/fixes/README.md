@@ -16,6 +16,9 @@
 | P2-11 | CMDB 操作 last_error 笼统包装 | 必填校验失败被记为「CMDB 图操作失败」，误导排障 | `_safe_error` 固定返回类名 + 固定文案，丢弃原始异常消息 | 透传原始异常消息（保留类名），敏感词脱敏为 `[REDACTED]`，超 500 字符截断；补 4 条回归测试 | `cfbc883d6` |
 | P2-17 | 密码哈希长度不统一（78 vs 88） | 手动 `PBKDF2PasswordHasher().encode()` 与 `make_password()` 产物长度不同 | 缺陷记录称手动产物「无法通过校验」，实测两者均可校验，差异只在盐长度；真实风险是绕过统一入口 | 新增约定文档 `PASSWORD-HASH-CONVENTION-20261221.md` + 3 条回归测试（含静态禁令）；全部入口统一用 `make_password` | `2fbff3f51` |
 | P2-9 | 备份清单记录不存在的 `cmdb_alert` | 备份集 counts 记录 `cmdb_alert|16`，源库无此表 | 清单生成逻辑不准确（疑似硬编码/中间态表名） | 新增 `tools/backup_manifest.sh`，按 information_schema 实际表名逐表计数，去除假记录；补 2 条回归测试 | `dcf7bb5af` |
+| P2-12 | 必填校验返回 500 而非 400 | 字段缺失时返回 500，客户端无法区分输入错误与服务端故障 | `check_required_attr` 抛 `BaseAppException`（STATUS_CODE=500） | 改为抛 `ValidationAppException`（400），falkordb/neo4j 两实现同步；新增 2 条回归测试 | `d6243da7c` |
+| P3-2 | 虚拟组织 hasAuth=true 但 role_ids=[] | 组织树节点 hasAuth 语义被误读为「有权限」 | `hasAuth` 实为「用户归属」；缺「是否有角色」字段 | 新增 `hasRole` 字段（`bool(role_ids)`），保留 hasAuth 原语义；补回归测试 | `46e0a7d0` |
+| P2-10 | 备份手工触发、无异地副本 | 备份无定时，RPO 不可控；备份与库同机 | 无备份编排脚本与调度 | 新增 `tools/backup_run.sh`（导出/校验/清单/sha256/异地/保留）+ 调度文档；部署侧 cron/systemd 承载 | `92e7e27bb` |
 | #7428 | Stargazer 采集中断、CPU 满核 | 健康检查与 SCP/VMware/OceanStor 采集接口持续超时，主线程占满一个 CPU 核，但容器显示运行正常 | `nats-py` 2.10.0 的 `Client._read_loop` 仅在 `is_connected` 为真时才检查 `at_eof()`；CONNECTING 状态下检查被跳过，`read()` 立即返回空 bytes 形成不让出事件循环的忙等 | 依赖升级为 `nats-py==2.12.0`（无条件检查 `at_eof()`），同步更新 `uv.lock` | `00b82ad94` |
 
 ## 各修复说明
