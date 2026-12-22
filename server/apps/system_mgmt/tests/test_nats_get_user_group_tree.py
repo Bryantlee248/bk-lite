@@ -63,6 +63,7 @@ ALLOWED_TREE_KEYS = {
     "subGroupCount",
     "subGroups",
     "hasAuth",
+    "hasRole",
     "role_ids",
     "is_virtual",
     "is_builtin",
@@ -317,3 +318,22 @@ def test_group_list_omits_archived_ids():
 
     walk(res["data"]["group_tree"])
     assert archived.id not in tree_ids
+
+
+@pytest.mark.django_db
+def test_case_12_has_role_reflects_role_assignment():
+    """P3-2: hasAuth 表示归属、hasRole 表示是否绑定角色；虚拟组织无角色时 hasRole=False。"""
+    src = _make_sync_source()
+    parent = Group.objects.create(name="P2", parent_id=0)
+    virtual = Group.objects.create(name="VTeam", parent_id=parent.id, is_virtual=True)
+    _make_user("ivy", group_list=[virtual.id], sync_source=src)
+
+    res = get_user_group_tree("ivy", src.id)
+    assert res["result"] is True
+    nodes = res["data"]["group_tree"]
+    root = nodes[0]
+    leaf = root["subGroups"][0]
+    assert leaf["id"] == virtual.id
+    assert leaf["hasAuth"] is True
+    assert leaf["hasRole"] is False
+    assert root["hasRole"] is False

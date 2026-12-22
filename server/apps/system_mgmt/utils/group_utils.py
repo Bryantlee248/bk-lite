@@ -239,6 +239,7 @@ class GroupUtils(object):
                 "subGroupCount": 0,
                 "subGroups": [],
                 "hasAuth": is_superuser or group.id in user_groups,
+                "hasRole": bool(role_ids),
                 "role_ids": role_ids,
                 "is_virtual": group.is_virtual,
                 "is_builtin": group.is_builtin,
