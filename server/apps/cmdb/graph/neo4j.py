@@ -11,7 +11,7 @@ from apps.cmdb.display_field import ExcludeFieldsCache
 from apps.cmdb.graph.format_type import FORMAT_TYPE_PARAMS, ParameterCollector, apply_node_alias, attr_values_equal, coerce_cloud_id_properties
 from apps.cmdb.graph.validators import CQLValidator, group_property_maps
 from apps.cmdb.services.unique_rule import raise_unique_rule_conflict_if_needed
-from apps.core.exceptions.base_app_exception import BaseAppException
+from apps.core.exceptions.base_app_exception import BaseAppException, ValidationAppException
 from apps.core.logger import cmdb_logger as logger
 
 load_dotenv()
@@ -153,7 +153,7 @@ class Neo4jClient:
             # 记录必填项目为空
             message += f"{check_attr_map[attr]} is empty；"
 
-        raise BaseAppException(message)
+        raise ValidationAppException(message)
 
     def get_editable_attr(self, item, check_attr_map):
         """取可编辑属性"""

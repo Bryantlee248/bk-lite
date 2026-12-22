@@ -7,7 +7,7 @@ import pytest
 
 from apps.cmdb.graph.format_type import ParameterCollector
 from apps.cmdb.graph.neo4j import Neo4jClient
-from apps.core.exceptions.base_app_exception import BaseAppException
+from apps.core.exceptions.base_app_exception import BaseAppException, ValidationAppException
 
 # --------------------------------------------------------------------------
 # fake neo4j objects
@@ -282,6 +282,16 @@ def test_check_required_attr_missing():
     c = _client()
     with pytest.raises(BaseAppException):
         c.check_required_attr({"name": ""}, {"name": "名称"})
+
+
+def test_check_required_attr_raises_validation_400():
+    """P2-12: 必填校验属客户端输入错误，应抛 ValidationAppException（HTTP 400）。"""
+    c = _client()
+    with pytest.raises(ValidationAppException) as caught:
+        c.check_required_attr({"name": ""}, {"name": "名称"})
+    assert caught.value.STATUS_CODE == 400
+    assert "名称 is empty" in caught.value.message
+
 
 
 def test_get_editable_attr():
