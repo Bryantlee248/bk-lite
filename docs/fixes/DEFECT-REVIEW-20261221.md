@@ -26,7 +26,7 @@ tags: [缺陷, T11, 排期, 统一智能运维平台]
 | P2-12 | 必填校验返回 500 而非 400 | **是**（状态码语义错误） | **已修复**（12-22） | 12-22 完成 | 修复：必填校验改抛 ValidationAppException（HTTP 400），提交 d6243da7c |
 | P2-16 | 双用户表格式不一致、无同步 | **是**（历史设计问题） | **暂不可**（改数据模型，影响面大） | 列入后期 | 后期：数据模型统一改造，先文档化现状与禁止双写 |
 | P2-17 | 密码哈希长度不统一（78 vs 88） | **部分成立**（盐长差异，均可校验通过） | **已修复**（12-21） | 12-21 完成 | 修复：约定文档 + 回归测试，提交 2fbff3f51 |
-| P2-18 | token usage 统计链路不一致 | **是**（统计口径不一致） | **可**（统一统计出口） | 2027-01-05～01-09 | 修复：Agent 层与 skillrequestlog 同源 |
+| P2-18 | token usage 统计链路不一致 | **是**（统计口径不一致） | **已修复**（12-22） | 12-22 完成 | 修复：统一统计出口（Agent 层与 skillrequestlog 同源），提交 90bb42ae0 |
 | P3-1 | 采集路径无 operation 留痕 | **否**（设计如此，A4 结论） | 不建议改 | 列入后期 | 仅建议：文档说明采集路径不走 operation 表 |
 | P3-2 | 虚拟组织 hasAuth=true 但无角色 | **是**（语义矛盾，低危） | **已修复**（12-22） | 12-22 完成 | 修复：新增 hasRole 字段区分归属与授权，提交 46e0a7d0 |
 
@@ -43,7 +43,7 @@ tags: [缺陷, T11, 排期, 统一智能运维平台]
 - **P3-2** 完成：保留 `hasAuth` 语义（归属），新增 `hasRole`（是否授权）；新增回归测试；提交 `46ea0a7d0`；
 
 ### 第三档：01-05～01-16（需设计/评估）
-- **P2-18** 统一 token usage 统计链路（Agent 层与 skillrequestlog 同源），补断言；
+- **P2-18** 完成：新增 `summarize_usage_calls` 统一归一化字段（`token_usage.py`）；`get_chat_msg`、`_log_and_update_tokens_agui`、`_record_agent_token_usage` 的 `response_detail` 统一写入 `llm_call_count`/`missing_usage_calls`/`usage_calls`；OpenAI 流式路径（`sse_chat`）接入 `TokenUsageAccumulator` 并记录 usage；新增 6 条回归测试（`test_p2_18_token_usage_single_source.py`），提交 90bb42ae0；
 - **P1-9** 大结果自动分页读取 + `/large_tool_results/` 清理策略（TTL/容量上限），需定交互口径；
 - **P1-10** 先拆解耗时（planning 23s / plan_step 106s），做工具结果瘦身与缓存；模型侧速度另行评估。
 
