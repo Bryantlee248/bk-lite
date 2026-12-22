@@ -19,6 +19,7 @@ from apps.core.utils.loader import LanguageLoader
 from apps.core.utils.team_utils import get_current_team
 from apps.opspilot.enum import WorkFlowTaskStatus
 from apps.opspilot.metis.llm.common.llm_client_factory import DEFAULT_CHAT_TEMPERATURE
+from apps.opspilot.metis.llm.common.token_usage import summarize_usage_calls
 from apps.opspilot.models import Bot, BotChannel, BotWebChatSession, BotWorkFlow, LLMSkill, WorkFlowTaskResult
 from apps.opspilot.serializers.request_serializers import InterruptChatFlowRequestSerializer, read_chat_choice_options
 from apps.opspilot.services.caller_identity import CALLER_IDENTITY_CONFIG_KEY, CallerIdentityError, capture_caller_identity, mark_api_secret_identity
@@ -288,15 +289,18 @@ def get_chat_msg(current_ip, kwargs, params, skill_obj, user_message, history_lo
         return error_response, None, True  # 第三个返回值表示是否失败
 
     content = format_knowledge_sources(data["message"], skill_obj, doc_map, title_map)
+    prompt_tokens = data["prompt_tokens"]
+    completion_tokens = data["completion_tokens"]
+    total_tokens = data.get("total_tokens") or (prompt_tokens + completion_tokens)
     return_data = {
         "id": skill_obj.name,
         "object": "chat.completion",
         "created": int(time.time()),
         "model": kwargs["model"],
         "usage": {
-            "prompt_tokens": data["prompt_tokens"],
-            "completion_tokens": data["completion_tokens"],
-            "total_tokens": data["prompt_tokens"] + data["completion_tokens"],
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens,
             "completion_tokens_details": {
                 "reasoning_tokens": 0,
                 "accepted_prediction_tokens": 0,
@@ -315,7 +319,12 @@ def get_chat_msg(current_ip, kwargs, params, skill_obj, user_message, history_lo
     if history_log:
         history_log.conversation = content
         history_log.save()
-    insert_skill_log(current_ip, skill_obj.id, return_data, kwargs, user_message=user_message)
+    # P2-18：skillrequestlog 与 Agent 层同源记录调用明细，便于对账（不改变 HTTP 响应形状）。
+    usage_calls = data.get("token_usage_calls") or []
+    log_detail = dict(return_data)
+    log_detail.update(summarize_usage_calls(usage_calls, data.get("llm_call_count")))
+    log_detail["usage_calls"] = usage_calls
+    insert_skill_log(current_ip, skill_obj.id, log_detail, kwargs, user_message=user_message)
     return return_data, content, False  # 第三个返回值表示是否失败
 
 

@@ -5,6 +5,7 @@ import time
 from asgiref.sync import sync_to_async
 
 from apps.core.logger import opspilot_logger as logger
+from apps.opspilot.metis.llm.common.token_usage import TokenUsageAccumulator, summarize_usage_calls
 from apps.opspilot.models import LLMModel
 from apps.opspilot.services.chat_service import chat_service
 from apps.opspilot.services.wiki.active_generation_query_service import ActiveGenerationReadError
@@ -77,7 +78,7 @@ def _create_error_chunk(error_message, skill_name):
     }
 
 
-def _generate_agent_stream(graph, request, skill_name, show_think):
+def _generate_agent_stream(graph, request, skill_name, show_think, token_usage_accumulator=None):
     """生成 Agent 流式数据（异步生成器）"""
     accumulated_content = ""
     think_buffer = ""
@@ -86,13 +87,31 @@ def _generate_agent_stream(graph, request, skill_name, show_think):
     has_think_tags = True
     collected_custom_events = []
 
+    def _usage_event():
+        """P2-18：把 Agent 层同一 accumulator 的用量随流返回，供日志同源记录。"""
+        if token_usage_accumulator is None:
+            return None
+        return (
+            "STATS_USAGE",
+            {
+                "usage": token_usage_accumulator.as_openai_usage(),
+                "llm_call_count": token_usage_accumulator.call_count,
+                "usage_calls": token_usage_accumulator.as_call_details(),
+            },
+        )
+
     async def run_stream():
         """异步运行流式处理"""
         nonlocal accumulated_content, think_buffer, in_think_block, is_first_content, has_think_tags
 
         try:
             # 使用 agui_stream 获取所有事件类型（包括 CUSTOM 事件）
-            async for sse_line in graph.agui_stream(request):
+            stream = (
+                graph.agui_stream(request, token_usage_accumulator=token_usage_accumulator)
+                if token_usage_accumulator is not None
+                else graph.agui_stream(request)
+            )
+            async for sse_line in stream:
                 # 解析 SSE 事件
                 if not sse_line.startswith("data: "):
                     continue
@@ -148,7 +167,10 @@ def _generate_agent_stream(graph, request, skill_name, show_think):
             for custom_event in collected_custom_events:
                 yield f"data: {json.dumps(custom_event)}\n\n"
 
-            # 返回统计信息
+            # 返回统计信息（先 usage，再正文统计；STATS 仍是最后一个事件）
+            usage_event = _usage_event()
+            if usage_event is not None:
+                yield usage_event
             yield ("STATS", accumulated_content)
 
         except Exception as e:
@@ -192,6 +214,12 @@ def _log_and_update_tokens_sync(final_stats, skill_name, skill_id, current_ip, k
                 }
             ],
         }
+        if final_stats.get("usage"):
+            # P2-18：流式 OpenAI 路径此前不记录 usage（恒为 0），现与 Agent 层同源写入。
+            usage_calls = final_stats.get("usage_calls") or []
+            log_data["usage"] = final_stats["usage"]
+            log_data.update(summarize_usage_calls(usage_calls, final_stats.get("llm_call_count")))
+            log_data["usage_calls"] = usage_calls
         if history_log:
             history_log.conversation = final_content
             history_log.save()
@@ -255,9 +283,16 @@ def create_stream_generator(params, skill_name, kwargs, current_ip, user_message
             graph, request = await sync_to_async(create_agent_instance, thread_sensitive=True)(skill_type, chat_kwargs)
 
             # 使用直接调用 agent 方法生成流
-            stream_gen = _generate_agent_stream(graph, request, skill_name, show_think)
+            token_usage_accumulator = TokenUsageAccumulator()
+            stream_gen = _generate_agent_stream(graph, request, skill_name, show_think, token_usage_accumulator)
 
             async for chunk in stream_gen:
+                if isinstance(chunk, tuple) and chunk[0] == "STATS_USAGE":
+                    _, usage_payload = chunk
+                    final_stats["usage"] = usage_payload.get("usage") or {}
+                    final_stats["llm_call_count"] = usage_payload.get("llm_call_count")
+                    final_stats["usage_calls"] = usage_payload.get("usage_calls") or []
+                    continue
                 if isinstance(chunk, tuple) and chunk[0] == "STATS":
                     # 收集统计信息
                     _, final_stats["content"] = chunk

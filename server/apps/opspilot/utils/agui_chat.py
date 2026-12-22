@@ -21,7 +21,7 @@ from apps.opspilot.metis.llm.common.llm_error_diagnostics import (
     localized_llm_user_message,
     summarize_llm_endpoint,
 )
-from apps.opspilot.metis.llm.common.token_usage import TokenUsageAccumulator
+from apps.opspilot.metis.llm.common.token_usage import TokenUsageAccumulator, summarize_usage_calls
 from apps.opspilot.models import LLMModel, SkillRequestLog
 from apps.opspilot.services.chat_service import chat_service
 from apps.opspilot.services.conversation_skill_package import try_commit_conversation_skill_package
@@ -619,9 +619,8 @@ def _log_and_update_tokens_agui(final_stats, skill_name, skill_id, current_ip, k
             "total_tokens": 0,
         }
         usage_calls = final_stats.get("usage_calls") or []
-        llm_call_count = final_stats.get("llm_call_count")
-        if not isinstance(llm_call_count, int) or llm_call_count < 0:
-            llm_call_count = len(usage_calls)
+        usage_summary = summarize_usage_calls(usage_calls, final_stats.get("llm_call_count"))
+        llm_call_count = usage_summary["llm_call_count"]
 
         # 创建或更新日志
         if history_log:
@@ -640,6 +639,7 @@ def _log_and_update_tokens_agui(final_stats, skill_name, skill_id, current_ip, k
             response_detail = {
                 "usage": usage,
                 "llm_call_count": llm_call_count,
+                "missing_usage_calls": usage_summary["missing_usage_calls"],
                 "usage_calls": usage_calls,
                 "response": final_content,
             }

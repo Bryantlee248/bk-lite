@@ -15,7 +15,7 @@ from apps.core.logger import safe_exception_info
 from apps.core.utils.safe_template import TemplateSecurityError, safe_render
 from apps.opspilot.enum import SkillTypeChoices
 from apps.opspilot.metis.llm.common.llm_client_factory import DEFAULT_CHAT_TEMPERATURE
-from apps.opspilot.metis.llm.common.token_usage import TokenUsageAccumulator
+from apps.opspilot.metis.llm.common.token_usage import TokenUsageAccumulator, summarize_usage_calls
 from apps.opspilot.models import LLMModel, LLMSkill, SkillConversation, SkillConversationMessage, SkillRequestLog, WorkflowAttachmentAsset
 from apps.opspilot.services.builtin_tools import BUILTIN_ATTACHMENT_FILE_TOOL_NAME
 from apps.opspilot.services.caller_identity import CALLER_IDENTITY_CONFIG_KEY
@@ -628,9 +628,8 @@ class AgentNode(BaseNodeExecutor):
             execution_id = variable_manager.get_variable("execution_id", "") or flow_input.get("execution_id", "")
             usage = _openai_usage(chat_result)
             usage_calls = chat_result.get("token_usage_calls") or []
-            llm_call_count = chat_result.get("llm_call_count")
-            if not isinstance(llm_call_count, int) or llm_call_count < 0:
-                llm_call_count = len(usage_calls)
+            usage_summary = summarize_usage_calls(usage_calls, chat_result.get("llm_call_count"))
+            llm_call_count = usage_summary["llm_call_count"]
             SkillRequestLog.objects.create(
                 skill_id=skill_id,
                 current_ip="0.0.0.0",
@@ -645,6 +644,7 @@ class AgentNode(BaseNodeExecutor):
                 response_detail={
                     "usage": usage,
                     "llm_call_count": llm_call_count,
+                    "missing_usage_calls": usage_summary["missing_usage_calls"],
                     "usage_calls": usage_calls,
                     "response": chat_result.get("message", ""),
                 },

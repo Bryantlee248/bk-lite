@@ -174,3 +174,24 @@ class TokenUsageAccumulator:
 
     def as_call_details(self) -> list[dict[str, Any]]:
         return [call.as_dict() for call in self.calls]
+
+
+def summarize_usage_calls(
+    usage_calls: list[dict[str, Any]] | None,
+    llm_call_count: int | None = None,
+) -> dict[str, int]:
+    """归一化各日志写入点共用的调用统计字段。
+
+    P2-18：Agent 层只累加 reported=True 的调用，未上报的调用计入
+    missing_usage_calls 且保持 0（不估算）。此前只有 Agent 层日志能看到该计数，
+    skillrequestlog 的 response_detail 里没有，导致「部分调用未上报」与「总 token
+    非 0」并存时无法对账。这里统一给出 llm_call_count / missing_usage_calls。
+    """
+    calls = [call for call in (usage_calls or []) if isinstance(call, dict)]
+    if isinstance(llm_call_count, bool) or not isinstance(llm_call_count, int) or llm_call_count < 0:
+        llm_call_count = len(calls)
+    missing_usage_calls = sum(1 for call in calls if not call.get("reported", True))
+    return {
+        "llm_call_count": llm_call_count,
+        "missing_usage_calls": missing_usage_calls,
+    }
