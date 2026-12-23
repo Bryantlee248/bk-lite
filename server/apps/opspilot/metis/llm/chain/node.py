@@ -3422,6 +3422,7 @@ class ToolsNodes(
                 token_usage_accumulator=token_usage_accumulator,
                 ppt_authoring=ppt_authoring,
                 readable_skill_ids=self._authored_readable_skill_ids(skill_packages),
+                result_backend=backend,
             )
             job_scope_tools = frozenset(tool.name for tool in target_job_tools(registered_tools)) | {"read_file", "grep"}
             if target_operation:
@@ -3964,6 +3965,7 @@ class ToolsNodes(
                             saved_request_max_tokens = getattr(graph_request, "max_output_tokens", None)
                             try:
                                 step_started = monotonic_ms()
+                                step_model_ms_before = int(getattr(token_usage_accumulator, "model_call_ms", 0) or 0)
                                 step_payload["messages"] = await self._prepare_messages_for_llm(
                                     list(step_payload.get("messages") or []),
                                     graph_request,
@@ -4000,6 +4002,10 @@ class ToolsNodes(
                                     thread_id=missing_params_thread_id,
                                     step_index=step_index,
                                     tool_count=len(step.tools or []),
+                                    model_call_ms=max(
+                                        0,
+                                        int(getattr(token_usage_accumulator, "model_call_ms", 0) or 0) - step_model_ms_before,
+                                    ),
                                 )
                         except Exception as step_exc:
                             if recovery_action:
@@ -4709,6 +4715,7 @@ class ToolsNodes(
                             graph_request,
                         )
                         summary_started = monotonic_ms()
+                        summary_model_ms_before = int(getattr(token_usage_accumulator, "model_call_ms", 0) or 0)
                         try:
                             with isolated_child_callback_context():
                                 result = await deep_agent.ainvoke(
@@ -4720,6 +4727,10 @@ class ToolsNodes(
                                 "planned_summary",
                                 elapsed_ms(summary_started),
                                 thread_id=missing_params_thread_id,
+                                model_call_ms=max(
+                                    0,
+                                    int(getattr(token_usage_accumulator, "model_call_ms", 0) or 0) - summary_model_ms_before,
+                                ),
                                 summary_ran=1,
                             )
                         final_messages = list(result.get("messages") or [])
@@ -4778,6 +4789,7 @@ class ToolsNodes(
                     thread_id=missing_params_thread_id,
                     step_count=len(completed_steps),
                     replan_count=replan_count,
+                    model_call_ms=int(getattr(token_usage_accumulator, "model_call_ms", 0) or 0),
                     summary_ran=1 if summary_ran else 0,
                 )
 

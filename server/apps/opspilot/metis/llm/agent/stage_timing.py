@@ -5,7 +5,10 @@
 - `stage=planning` 且 `duration_ms ≈ model_call_ms`：规划 LLM 慢
 - `stage=planning` 且寒暄却 `step_count>0`：规划拆步不合理
 - `stage=compile_graph` 很大：构图 / 工具加载慢
-- `stage=lightweight_reply` / `plan_step` / `planned_summary` 很大：当步模型或工具慢
+- `stage=plan_step` / `planned_summary`：`model_call_ms` 为该阶段内模型调用耗时之和，
+  `duration_ms - model_call_ms` 为工具执行、序列化与图调度耗时；前者占比高说明模型慢，
+  后者占比高说明工具或调度慢
+- `stage=planned_run`：`model_call_ms` 为整轮 DeepAgent 模型调用耗时总和（规划另计）
 - `stage=agui_run` 远大于以上之和：流式组装 / astream_events 在节点返回后空转
 """
 

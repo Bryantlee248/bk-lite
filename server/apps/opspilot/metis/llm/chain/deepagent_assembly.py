@@ -942,10 +942,12 @@ class DeepAgentAssemblyMixin:
         token_usage_accumulator,
         ppt_authoring: bool = False,
         readable_skill_ids=None,
+        result_backend=None,
     ):
         from apps.opspilot.metis.llm.agent.tool_execution_planner import planned_execution_compact_limits_for_request
         from apps.opspilot.metis.llm.common.token_usage import TokenUsageAccumulator
         from apps.opspilot.metis.llm.middleware.context_window import ContextWindowMiddleware
+        from apps.opspilot.metis.llm.middleware.large_result_paging import LargeResultPagingMiddleware
         from apps.opspilot.metis.llm.middleware.conversation_skill_package import ConversationSkillPackageMiddleware
         from apps.opspilot.metis.llm.middleware.planned_execution_limits import (
             PlannedExecutionLimitMiddleware,
@@ -993,6 +995,7 @@ class DeepAgentAssemblyMixin:
             ToolExceptionAsResultMiddleware(),
             ToolResultCompactionMiddleware(max_tool_chars=max_tool_chars, max_ai_chars=max_ai_chars, preserve_tool_results=True),
             ContextWindowMiddleware(graph_request=graph_request, isolated_llm=isolated_llm),
+            LargeResultPagingMiddleware(result_backend),
             limit_middleware,
             ConversationSkillPackageMiddleware(),
             TerminalUserChoiceMiddleware(),

@@ -81,6 +81,9 @@ class PythonSandbox:
                 raise SandboxUnavailable("任务工作区已关闭")
             if self._root is None:
                 try:
+                    from apps.opspilot.services.python_sandbox import workspace_gc
+
+                    workspace_gc.maybe_cleanup_stale_workspaces()
                     self._root = Path(tempfile.mkdtemp(prefix="opspilot-run-")).resolve()
                     for name in ("skills", "ppt-workspace", "tmp", ".packages", ".local/bin"):
                         (self._root / name).mkdir(parents=True)
@@ -93,6 +96,7 @@ class PythonSandbox:
                         self.write_workspace_file(str(self._root / "attachments/read.py"), ATTACHMENT_READER.encode())
                 except OSError as exc:
                     raise SandboxUnavailable("无法创建任务工作区") from exc
+                workspace_gc.register_active_root(str(self._root))
             return str(self._root)
 
     def _file_path(self, path: str) -> Path:
@@ -288,6 +292,9 @@ class PythonSandbox:
         # Do not remove files until the active invocation has reaped its process.
         with self._execution_lock, self._lock:
             if self._root is not None:
+                from apps.opspilot.services.python_sandbox import workspace_gc
+
+                workspace_gc.unregister_active_root(str(self._root))
                 if self._root.exists():
                     shutil.rmtree(self._root)
                 self._root = None

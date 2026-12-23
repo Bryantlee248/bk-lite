@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -45,7 +46,9 @@ class TokenUsageTrackingMiddleware(AgentMiddleware):
         request: ModelRequest,
         handler: Callable[[ModelRequest], ModelResponse | AIMessage],
     ) -> ModelResponse | AIMessage:
+        started = time.monotonic()
         response = handler(request)
+        self._accumulator.add_model_call_ms(max(0, round((time.monotonic() - started) * 1000)))
         self._record(request, response)
         return response
 
@@ -57,6 +60,8 @@ class TokenUsageTrackingMiddleware(AgentMiddleware):
             Awaitable[ModelResponse | AIMessage],
         ],
     ) -> ModelResponse | AIMessage:
+        started = time.monotonic()
         response = await handler(request)
+        self._accumulator.add_model_call_ms(max(0, round((time.monotonic() - started) * 1000)))
         self._record(request, response)
         return response

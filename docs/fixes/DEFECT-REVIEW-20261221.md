@@ -18,8 +18,8 @@ tags: [缺陷, T11, 排期, 统一智能运维平台]
 
 | 编号 | 缺陷 | 是否真实缺陷 | 团队可自行修复 | 排期 | 结论 |
 |---|---|---|---|---|---|
-| P1-9 | 大工具结果中断流程、无清理机制 | **是**（可用性缺陷，转存机制本身是设计） | **可**（需交互设计，中等工作量） | 2027-01-05～01-09 | 修复：加自动分页读取 + 转存文件清理策略 |
-| P1-10 | 助手响应 130 秒 | **是**（性能问题，非单点 bug） | **部分可**（工具结果瘦身/缓存可优化，模型速度是主因） | 2027-01-12～01-16 评估 | 先做耗时拆解与结果瘦身，模型侧另定 |
+| P1-9 | 大工具结果中断流程、无清理机制 | **是**（可用性缺陷，转存机制本身是设计） | **已修复**（12-23） | 12-23 完成 | 修复：大结果自动分页首页（LargeResultPagingMiddleware）+ 残留工作区 TTL/容量清理（workspace_gc），提交见 TASKS.md |
+| P1-10 | 助手响应 130 秒 | **是**（性能问题，非单点 bug） | **部分可**（工具结果瘦身/缓存可优化，模型速度是主因） | 12-23 完成耗时拆解 | 已完成耗时拆解（plan_step/planned_summary/planned_run 补 model_call_ms）；模型侧速度另定 |
 | P2-9 | 备份清单记录 `cmdb_alert` 表不存在 | **是**（清单脚本错误） | **已修复**（12-21） | 12-21 完成 | 修复：新增 tools/backup_manifest.sh 按实际表名生成，提交 dcf7bb5af |
 | P2-10 | 备份手工触发无调度、无异地副本 | **是**（运维缺口，非代码 bug） | **已修复**（12-22） | 12-22 完成 | 修复：tools/backup_run.sh（导出/校验/清单/sha256/异地/保留）+ 调度文档，提交 92e7e27bb |
 | P2-11 | `last_error` 笼统包装「CMDB 图操作失败」 | **是**（错误信息误导） | **已修复**（12-21） | 12-21 完成 | 修复：_safe_error 透传原始消息（脱敏+截断），提交 cfbc883d6 |
@@ -44,8 +44,8 @@ tags: [缺陷, T11, 排期, 统一智能运维平台]
 
 ### 第三档：01-05～01-16（需设计/评估）
 - **P2-18** 完成：新增 `summarize_usage_calls` 统一归一化字段（`token_usage.py`）；`get_chat_msg`、`_log_and_update_tokens_agui`、`_record_agent_token_usage` 的 `response_detail` 统一写入 `llm_call_count`/`missing_usage_calls`/`usage_calls`；OpenAI 流式路径（`sse_chat`）接入 `TokenUsageAccumulator` 并记录 usage；新增 6 条回归测试（`test_p2_18_token_usage_single_source.py`），提交 90bb42ae0；
-- **P1-9** 大结果自动分页读取 + `/large_tool_results/` 清理策略（TTL/容量上限），需定交互口径；
-- **P1-10** 先拆解耗时（planning 23s / plan_step 106s），做工具结果瘦身与缓存；模型侧速度另行评估。
+- **P1-9** 完成：新增 `LargeResultPagingMiddleware`（模型请求阶段为 `/large_tool_results/` 转存结果自动附首页 1..N 行 + 下一页 offset/grep 指引，不改 state）；新增 `workspace_gc`（`opspilot-run-*` 残留目录按 TTL 默认 6h / 容量默认 512MiB 清理，跳过活动工作区，创建新工作区时节流触发）；`PythonSandbox` 接入登记/注销；新增 8 条回归测试（`test_p1_9_large_result_cleanup.py`）；提交见 TASKS.md；
+- **P1-10** 完成耗时拆解：`TokenUsageAccumulator` 新增 `model_call_ms`，`TokenUsageTrackingMiddleware` 记录每次模型调用耗时；`plan_step` / `planned_summary` / `planned_run` 的 `deepagent_stage_timing` 日志补 `model_call_ms`（`duration_ms - model_call_ms` 即工具+调度耗时）；更新 `stage_timing.py` 运维检索说明；新增 2 条回归测试（`test_p1_10_stage_timing_model_ms.py`）；模型侧速度另行评估。
 
 ### 第四档：列入后期（暂不可修 / 不建议改）
 - **P2-16** 双用户表格式不一致：数据模型改造，影响面大，列为后期架构项；当前先文档化现状并禁止双写。

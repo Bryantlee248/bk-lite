@@ -125,7 +125,14 @@ class TokenUsageAccumulator:
     missing_usage_calls: int = 0
     calls: list[TokenUsageCall] = field(default_factory=list)
     middleware_tracking: bool = False
+    model_call_ms: int = 0
     _seen_run_ids: set[str] = field(default_factory=set)
+
+    def add_model_call_ms(self, duration_ms: int) -> None:
+        """累加模型调用耗时，供阶段耗时日志区分模型慢还是工具慢。"""
+        value = int(duration_ms or 0)
+        if value > 0:
+            self.model_call_ms += value
 
     def add(
         self,
