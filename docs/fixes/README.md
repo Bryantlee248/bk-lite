@@ -20,6 +20,8 @@
 | P3-2 | 虚拟组织 hasAuth=true 但 role_ids=[] | 组织树节点 hasAuth 语义被误读为「有权限」 | `hasAuth` 实为「用户归属」；缺「是否有角色」字段 | 新增 `hasRole` 字段（`bool(role_ids)`），保留 hasAuth 原语义；补回归测试 | `46e0a7d0` |
 | P2-10 | 备份手工触发、无异地副本 | 备份无定时，RPO 不可控；备份与库同机 | 无备份编排脚本与调度 | 新增 `tools/backup_run.sh`（导出/校验/清单/sha256/异地/保留）+ 调度文档；部署侧 cron/systemd 承载 | `92e7e27bb` |
 | P2-18 | token usage 统计链路不一致 | Agent 层日志报 `missing_usage_calls=2`，`skillrequestlog` 却记 `total_tokens=2723` | Agent 层只累加 reported 调用、未上报记 0；skillrequestlog 只写 OpenAI 信封，无 `llm_call_count`/`usage_calls`/`missing_usage_calls`，且流式路径不记 usage | 新增 `summarize_usage_calls` 统一归一化；三条日志写入点同源写入调用明细；流式路径接入 accumulator；补 6 条回归测试 | `90bb42ae0` |
+| P1-9 | 大工具结果中断流程、无清理机制 | `/large_tool_results/<id>` 转存后模型需多轮 `read_file` 才拿到关键行；`/tmp/opspilot-run-*` 仅靠 `PythonSandbox.close()` 清理，异常退出会残留 | 转存消息只带头尾 5 行预览；无残留目录 TTL/容量清理 | 新增 `LargeResultPagingMiddleware`（模型请求阶段自动附首页 1..N 行 + 下一页 offset/grep 指引，不改 state）；新增 `workspace_gc`（TTL 6h / 容量 512MiB 清理 `opspilot-run-*`，跳过活动工作区）；补 8 条回归测试 | `6c8a19770` |
+| P1-10 | 助手响应 130 秒 | plan_step 106s、planning 23s，无法区分模型慢还是工具慢 | 阶段耗时日志 `plan_step`/`planned_summary`/`planned_run` 未记录模型调用耗时 | `TokenUsageAccumulator` 增加 `model_call_ms`，`TokenUsageTrackingMiddleware` 计时；三处 `deepagent_stage_timing` 补 `model_call_ms`；补 2 条回归测试 | `6c8a19770` |
 | #7428 | Stargazer 采集中断、CPU 满核 | 健康检查与 SCP/VMware/OceanStor 采集接口持续超时，主线程占满一个 CPU 核，但容器显示运行正常 | `nats-py` 2.10.0 的 `Client._read_loop` 仅在 `is_connected` 为真时才检查 `at_eof()`；CONNECTING 状态下检查被跳过，`read()` 立即返回空 bytes 形成不让出事件循环的忙等 | 依赖升级为 `nats-py==2.12.0`（无条件检查 `at_eof()`），同步更新 `uv.lock` | `00b82ad94` |
 
 ## 各修复说明
